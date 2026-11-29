@@ -38,15 +38,22 @@ An unknown source in required checks fails. Choose thresholds from observed sour
 - `diagnostics/run.json` describes the published run and acts as the next baseline.
 - `diagnostics/collection-attempt.json` records quality-check acceptance/rejection, attempted counts, source failures and reasons. “Accepted” means the quality phase passed, not that all later writes or deployment finished.
 
+`source_coverage` in the attempt and successful-run JSON distinguishes `failed`, `empty`, `truncated` (local per-source cap), and `collected`. The dashboard health banner counts the first three as issues, and the diagnostics page lists each state. `collected` means records returned within the configured window; it does **not** certify complete upstream pagination or a comprehensive provider catalog. A gracefully tolerated failure is still shown as failed coverage.
+
 On quality rejection, the command exits with code 1 without replacing feed exports or their baseline. The attempt report remains available locally/in failed-run artifacts. Individual output files are atomic; the full directory is not transactional. For publication write failures, inspect both process status and output generation consistency.
 
 ## Troubleshooting decision table
+
+The scheduled collector signs canonical feeds, freezes immutable generations under `snapshots/`, signs the generation manifest, and switches `snapshot.json` before upload/deployment. The downstream signing workflow verifies the exact uploaded artifact rather than signing a potentially newer checkout. Browser data loads are pinned and hash-checked. Run `python -m swiftioc.snapshot --root public --verify` to check a built publication; consumers can verify `manifest.json.sigstore.json` with the Collect workflow's OIDC identity. A failed build does not deploy its partial files. The three-generation Actions cache supports older open tabs; when their generation is unavailable, reload rather than mixing files.
+
+An incomplete NVD request rejects publication without advancing the accepted timestamp. The next scheduled request catches up from that timestamp with overlap, bounded to 119 days. `NVD_API_KEY` is optional; anonymous pagination waits six seconds between pages. The cold archive contains eligible, post-filter observations excluded by retention, and the UI distinguishes an archive match from retained-feed membership.
 
 | Symptom | First checks | Recovery |
 | --- | --- | --- |
 | Dashboard unavailable locally | HTTP server URL and directory; browser errors. | Serve `public/` over HTTP and generate data. |
 | CVEs missing after clone | Generated collections may be ignored by Git. | Run collector; inspect source failures. |
 | Source returns zero | HTTP status, authentication, parser format, time window. | Fix cause; rerun with an appropriate window. |
+| abuse.ch exports fail or the collector reports `ABUSECH_AUTH_KEY` missing | Check that a free abuse.ch Auth-Key is stored under that exact repository-secret name; `RANSOMWARE_LIVE_API_KEY` is unrelated. | Add the secret, then rerun Collect. Keep the non-empty publication gates enabled so a missing feed cannot replace the last good snapshot. |
 | Lower retained count | Filter omissions, score expiry, age and storage caps. | Separate ingestion count from retained count before adjusting limits. |
 | Quality check rejects | Attempt report and previous published counts. | Investigate source/config change; preserve baseline. |
 | Delta empty on first run | `baseline_available`. | Expected: establish a baseline without an alert flood. |
